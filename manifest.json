@@ -1,0 +1,27 @@
+{
+  "name": "Suivi U18",
+  "short_name": "Suivi U18",
+  "display": "standalone",
+  "background_color": "#f4f3ef",
+  "theme_color": "#141312",
+  "icons": [
+    {
+      "src": "icone-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icone-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icone-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
