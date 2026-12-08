@@ -17,6 +17,15 @@
   iframe{position:fixed;inset:0;width:100%;height:100%;border:0;padding-top:env(safe-area-inset-top);box-sizing:border-box;background:#141312}
   #wait{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:18px;color:#a39d94;font:500 15px system-ui,sans-serif;transition:opacity .4s}
   #wait img{width:96px;height:96px;border-radius:22px}
+  /* v3.17 : bouton pour activer les notifications */
+  #nt{position:fixed;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:9;max-width:460px;margin:0 auto;padding:14px 16px;border-radius:20px;
+      background:rgba(30,29,27,.82);-webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%);border:1px solid rgba(255,138,76,.45);
+      box-shadow:0 12px 40px rgba(0,0,0,.45);color:#f2efe9;font:15px/1.4 system-ui,-apple-system,sans-serif;transform:translateY(160%);transition:transform .35s ease}
+  #nt.on{transform:none}
+  #nt b{display:block;font-size:16px;margin-bottom:2px}#nt p{margin:0 0 10px;color:#a39d94;font-size:13.5px}
+  #nt .r{display:flex;gap:8px}#nt button{flex:1;min-height:44px;border:0;border-radius:12px;font:700 15px system-ui,sans-serif;cursor:pointer}
+  #nt .go{background:#ff8a4c;color:#1a0d05}#nt .no{background:rgba(255,255,255,.08);color:#f2efe9;flex:0 0 auto;padding:0 16px}
+  @media (prefers-reduced-motion:reduce){#nt{transition:none}}
 </style>
 </head>
 <body>
@@ -29,6 +38,43 @@
   f.allow = 'clipboard-write';
   f.onload = function(){ var w=document.getElementById('wait'); w.style.opacity=0; setTimeout(function(){ w.remove(); },400); };
   document.body.appendChild(f);
+
+  // ===== v3.17 : notifications sur le téléphone (joueurs) =====
+  // Le joueur touche « Activer » : son téléphone s'abonne et l'appli pourra lui envoyer
+  // le rappel RPE après l'entraînement et le questionnaire du matin. Aucune donnée perso ici.
+  (function(){
+    var code = new URLSearchParams(location.search).get('j');
+    if (!code || !('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return;
+    var b64 = function(s){ s = s.replace(/-/g,'+').replace(/_/g,'/'); while (s.length % 4) s += '='; var r = atob(s), a = new Uint8Array(r.length); for (var i = 0; i < r.length; i++) a[i] = r.charCodeAt(i); return a; };
+    var regP = navigator.serviceWorker.register('sw.js?j=' + encodeURIComponent(code));
+    var keyP = fetch(APP + '?vapid=1').then(function(r){ return r.json(); }).then(function(o){ return o.key; });
+    var envoyer = function(sub){ return fetch(APP + '?j=' + encodeURIComponent(code) + '&sub=' + encodeURIComponent(sub.endpoint)).then(function(r){ return r.json(); }); };
+    var abonner = function(){
+      return Promise.all([regP.then(function(){ return navigator.serviceWorker.ready; }), keyP]).then(function(x){
+        var reg = x[0], key = b64(x[1]);
+        return reg.pushManager.getSubscription().then(function(old){
+          var same = old && old.options && old.options.applicationServerKey && new Uint8Array(old.options.applicationServerKey).join() === key.join();
+          if (old && same) return old;
+          return (old ? old.unsubscribe() : Promise.resolve()).then(function(){ return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }); });
+        });
+      }).then(envoyer);
+    };
+    if (Notification.permission === 'granted') { abonner().catch(function(){}); return; }   // déjà accepté : on garde l'abonnement à jour
+    if (Notification.permission !== 'default') return;
+    try { if (Number(localStorage.getItem('ntLater') || 0) > Date.now()) return; } catch (e) {}
+    var box = document.createElement('div'); box.id = 'nt';
+    box.innerHTML = '<b>🔔 Recevoir les rappels</b><p>Une notif pour ton RPE à la fin de l’entraînement et une pour le questionnaire le matin.</p><div class="r"><button class="go">Activer</button><button class="no">Plus tard</button></div>';
+    document.body.appendChild(box); setTimeout(function(){ box.classList.add('on'); }, 1500);
+    var fermer = function(){ box.classList.remove('on'); setTimeout(function(){ box.remove(); }, 400); };
+    box.querySelector('.no').onclick = function(){ try { localStorage.setItem('ntLater', String(Date.now() + 3 * 864e5)); } catch (e) {} fermer(); };
+    box.querySelector('.go').onclick = function(){
+      var bt = this; bt.disabled = true; bt.textContent = '…';
+      Notification.requestPermission().then(function(p){
+        if (p !== 'granted') { fermer(); return; }
+        return abonner().then(function(){ box.innerHTML = '<b>✔ Notifications activées</b><p>Tu recevras les rappels de Perf.</p>'; setTimeout(fermer, 2200); });
+      }).catch(function(){ box.innerHTML = '<b>Activation impossible</b><p>Réessaie plus tard depuis l’icône Perf de ton écran d’accueil.</p>'; setTimeout(fermer, 3500); });
+    };
+  })();
 </script>
 </body>
 </html>
